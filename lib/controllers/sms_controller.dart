@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentinel/models/sms.dart';
 import 'package:sentinel/controllers/firebase_controller.dart';
 import 'package:sentinel/services/free_sms_service.dart';
+import 'package:sentinel/services/ai_service.dart';
 
-/// State + actions of the SMS Notifications screen (Free built-in engine).
+/// State + actions of the SMS Notifications screen powered by
+/// Sentinel AI Service and Flutter predefined functions.
 /// Auto-disposed: data is page-scoped and not persisted.
 class SmsController extends AutoDisposeNotifier<SmsState> {
   bool _disposed = false;
@@ -79,6 +81,22 @@ class SmsController extends AutoDisposeNotifier<SmsState> {
     state = state.copyWith(selectedLanguage: lang, template: newTemplate);
   }
 
+  /// Uses Sentinel AI Service to craft a contextual incident SMS alert
+  void generateAiAlertTemplate({
+    String attackClass = 'DoS',
+    String host = 'SRV-DB-09',
+    double confidence = 0.97,
+  }) {
+    final aiService = ref.read(aiServiceProvider);
+    final alert = aiService.generateSmsAlert(
+      attackClass: attackClass,
+      host: host,
+      confidence: confidence,
+      language: state.selectedLanguage,
+    );
+    setTemplate(alert);
+  }
+
   /// Returns false (and changes nothing) when name or phone is blank.
   bool addRecipient(String name, String phone) {
     final n = name.trim(), p = phone.trim();
@@ -97,7 +115,7 @@ class SmsController extends AutoDisposeNotifier<SmsState> {
     state = state.copyWith(recipients: next);
   }
 
-  /// Sends the rendered template to all recipients without external paid APIs.
+  /// Sends the rendered template to all recipients via AI Service & Flutter predefined functions.
   void sendTest() {
     final entry =
         SmsLogEntry('now', 'All recipients', state.preview, 'Sending...', language: state.selectedLanguage);

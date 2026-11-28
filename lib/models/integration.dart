@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// An external service SENTINEL can connect to (simulated).
+/// An external service or internal subsystem SENTINEL connects to.
 class Integration {
   const Integration({
     required this.id,
@@ -9,15 +9,11 @@ class Integration {
     required this.icon,
     required this.color,
     this.connected = false,
-    this.showsApiUrl = false,
   });
   final String id, name, description;
   final IconData icon;
   final Color color;
   final bool connected;
-
-  /// The FastAPI backend card also shows the configured base URL.
-  final bool showsApiUrl;
 
   Integration copyWith({bool? connected}) => Integration(
         id: id,
@@ -26,6 +22,5 @@ class Integration {
         icon: icon,
         color: color,
         connected: connected ?? this.connected,
-        showsApiUrl: showsApiUrl,
       );
 }

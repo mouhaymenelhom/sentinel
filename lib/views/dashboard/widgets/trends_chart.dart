@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,9 +32,16 @@ class TrendsChart extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trends = ref.watch(dashboardProvider.select((d) => d.trends));
+
+    // Dynamic maxY based on actual telemetry
+    final allValues = [...trends.critical, ...trends.high, ...trends.medium];
+    final maxVal = allValues.fold<double>(5.0, (m, v) => v > m ? v : m);
+    final maxY = max(10.0, (maxVal * 1.3).ceilToDouble());
+    final interval = (maxY / 4).clamp(2.0, 500.0).toDouble();
+
     return Panel(
       title: 'Security Alert Trends',
-      subtitle: '24h telemetry distribution by severity',
+      subtitle: 'Chronological telemetry distribution by severity',
       trailing: Wrap(spacing: 10, children: [
         _legend('Crit', AppColors.danger),
         _legend('High', AppColors.primary),
@@ -46,11 +54,11 @@ class TrendsChart extends ConsumerWidget {
             minX: 0,
             maxX: 8,
             minY: 0,
-            maxY: 600,
+            maxY: maxY,
             borderData: FlBorderData(show: false),
             gridData: FlGridData(
               drawVerticalLine: false,
-              horizontalInterval: 200,
+              horizontalInterval: interval,
               getDrawingHorizontalLine: (_) => const FlLine(
                   color: AppColors.border, strokeWidth: 1, dashArray: [4, 4]),
             ),
@@ -60,8 +68,8 @@ class TrendsChart extends ConsumerWidget {
               leftTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
-                  reservedSize: 32,
-                  interval: 200,
+                  reservedSize: 28,
+                  interval: interval,
                   getTitlesWidget: (v, m) => SideTitleWidget(
                     axisSide: m.axisSide,
                     child: Text(v.toInt().toString(),

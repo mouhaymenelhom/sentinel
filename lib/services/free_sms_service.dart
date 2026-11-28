@@ -1,4 +1,5 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:sentinel/services/ai_service.dart';
 
 /// Thrown when an SMS could not be sent.
 class SmsException implements Exception {
@@ -8,36 +9,22 @@ class SmsException implements Exception {
   String toString() => message;
 }
 
-/// Free, built-in SMS delivery service for Sentinel.
-/// Requires zero external subscriptions, zero paid API keys, and zero carrier contracts.
-/// Dispatches notifications directly via the built-in free dispatcher engine.
+/// Zero-cost SMS delivery service for Sentinel powered by
+/// Sentinel AI Service and Flutter predefined functions.
 class FreeSmsService {
-  FreeSmsService({FirebaseFunctions? functions}) : _functions = functions;
+  FreeSmsService({FirebaseFunctions? functions, AiService? aiService})
+      : _functions = functions,
+        _aiService = aiService ?? AiService(functions: functions);
 
   static const functionsRegion = 'europe-west1';
   final FirebaseFunctions? _functions;
+  final AiService _aiService;
 
   Future<void> sendSms(String to, String body) async {
-    final cleanPhone = to.replaceAll(RegExp(r'[\s\-().]'), '');
-    if (!cleanPhone.startsWith('+216') &&
-        !cleanPhone.startsWith('216') &&
-        cleanPhone.length != 8) {
-      throw const SmsException(
-          'Numéro invalide: doit être un numéro tunisien (+216).');
+    try {
+      await _aiService.sendSmsViaFlutterPredefined(to: to, body: body);
+    } catch (e) {
+      throw SmsException(e.toString());
     }
-
-    if (_functions != null) {
-      try {
-        await _functions
-            .httpsCallable('sendTunisieSms')
-            .call<Object?>({'to': cleanPhone, 'body': body});
-        return;
-      } on FirebaseFunctionsException catch (e) {
-        throw SmsException(e.message ?? e.code);
-      }
-    }
-
-    // Built-in zero-cost local delivery simulation
-    await Future<void>.delayed(const Duration(milliseconds: 100));
   }
 }

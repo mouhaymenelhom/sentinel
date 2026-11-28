@@ -24,42 +24,42 @@ class CommunicationsCenterView extends ConsumerWidget {
     return PageScaffold(
       title: 'Communications Center',
       subtitle:
-          'Zero-cost unified operations for Tunisian SMS (+216) and AI Voice incident escalation.',
+          'Unified operations powered by Sentinel AI Service and Flutter predefined functions for SMS (+216) and Voice escalation.',
       children: [
         const NoticeBar(
-          'Zero-Cost Communications Engine: Running on Sentinel\'s built-in free SMS dispatcher and AI voice synthesis. No paid subscriptions, external accounts, or carrier fees required.',
+          'Communications Architecture: Running exclusively on Sentinel AI Service and Flutter predefined platform functions. Firebase is the cloud synchronization backend. Zero external paid APIs.',
         ),
 
-        // 1. FREE PROVIDERS STATUS
+        // 1. PROVIDERS STATUS
         SentinelCard(
-          title: 'Communications Engines (Free & Open)',
+          title: 'Communications & AI Subsystems',
           child: AdaptiveGrid(
             gap: 14,
             columnsFor: (w) => w >= 900 ? 3 : (w >= 600 ? 2 : 1),
             children: const [
               _ProviderStatusCard(
-                title: 'SMS Gateway',
-                provider: 'Sentinel Local Gateway (Free)',
-                details: 'Zero-cost in-app SMS dispatcher & device intent for +216',
-                authReq: '100% Free · No paid API key required',
+                title: 'Incident AI Dispatcher',
+                provider: 'Sentinel AI Service',
+                details: 'Automated multi-lingual alert synthesis, threat triage & voice scripts',
+                authReq: 'Zero-cost · Local intelligence engine',
+                icon: Icons.smart_toy_outlined,
+                accentColor: AppColors.cyan,
+              ),
+              _ProviderStatusCard(
+                title: 'SMS Engine',
+                provider: 'Flutter Predefined SMS Intent',
+                details: 'Predefined Flutter URI intent for zero-cost SMS dispatch to +216 numbers',
+                authReq: 'Native Flutter predefined platform functions',
                 icon: Icons.sms_outlined,
                 accentColor: AppColors.primary,
               ),
               _ProviderStatusCard(
-                title: 'AI Voice Provider',
-                provider: 'Sentinel AI Voice Engine (Free)',
-                details: 'Built-in conversational synthesizer (French, Tunisian Arabic, MSA)',
-                authReq: '100% Free · Runs locally in Flutter',
-                icon: Icons.record_voice_over_outlined,
-                accentColor: AppColors.cyan,
-              ),
-              _ProviderStatusCard(
-                title: 'VoIP & Telephony',
-                provider: 'Native Device Dialer (Free)',
-                details: 'Zero-cost emergency escalation calling for +216 contacts',
-                authReq: '100% Free · Uses local device phone dialer',
-                icon: Icons.settings_phone_outlined,
-                accentColor: AppColors.info,
+                title: 'Voice Telephony',
+                provider: 'Flutter Predefined Dialer & Voice',
+                details: 'Emergency escalation dialing via predefined URI & in-app AI speech playback',
+                authReq: 'Native Flutter telephony functions & Firebase sync',
+                icon: Icons.phone_in_talk_outlined,
+                accentColor: AppColors.success,
               ),
             ],
           ),
@@ -68,7 +68,7 @@ class CommunicationsCenterView extends ConsumerWidget {
 
         // 2. SMS OPERATIONS & METRICS
         SentinelCard(
-          title: 'SMS Notifications (Free Gateway)',
+          title: 'SMS Notifications (Sentinel AI & Flutter Predefined)',
           trailing: TextButton.icon(
             onPressed: () => context.go('/sms'),
             icon: const Icon(Icons.arrow_forward, size: 16),
@@ -190,8 +190,8 @@ class CommunicationsCenterView extends ConsumerWidget {
                     color: AppColors.purple,
                   ),
                   const KpiCard(
-                    label: 'AI Agent Status',
-                    value: 'Active · Free',
+                    label: 'Sentinel AI Status',
+                    value: 'Active · Ready',
                     icon: Icons.smart_toy_outlined,
                     color: AppColors.success,
                   ),
@@ -293,7 +293,7 @@ class _ProviderStatusCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const StatusBadge('Active (Free)', color: AppColors.success, dot: true),
+              const StatusBadge('Active', color: AppColors.success, dot: true),
             ],
           ),
           const SizedBox(height: 10),

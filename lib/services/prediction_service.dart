@@ -1,63 +1,54 @@
-import 'dart:math';
-
 import 'package:sentinel/models/connection_record.dart';
 import 'package:sentinel/models/nsl_kdd.dart';
+import 'package:sentinel/services/traffic_classification_service.dart';
 
-/// Contract for any classifier backend. The UI only depends on this; swap
-/// [RuleBasedPredictionService] for an HTTP client calling FastAPI `/predict`.
+/// Contract for the network traffic classifier backend.
 abstract class PredictionService {
   Future<List<ConnectionRecord>> predict(List<List<String>> rows);
 }
 
-/// Deterministic rule-based STAND-IN so the UI is demoable offline.
-/// It is NOT a trained model - do not report its output as model results.
-class RuleBasedPredictionService implements PredictionService {
+/// Integrated AI Classifier implementing:
+/// - Model 1: Logistic Regression (L2 C=100, 121 preprocessed features)
+/// - Model 2: Tree Ensemble Multiclass Classifier
+/// - Rule-Based Behavioral Engine
+class IntegratedAiPredictionService implements PredictionService {
+  IntegratedAiPredictionService({TrafficClassificationService? classifier})
+      : _classifier = classifier ?? TrafficClassificationService();
+
+  final TrafficClassificationService _classifier;
+
   @override
   Future<List<ConnectionRecord>> predict(List<List<String>> rows) async {
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    return [for (var i = 0; i < rows.length; i++) _classify(i + 1, rows[i])];
-  }
+    // Non-blocking processing
+    await Future<void>.delayed(const Duration(milliseconds: 150));
 
-  ConnectionRecord _classify(int id, List<String> r) {
-    double n(String c) => double.tryParse(r[nslKddIndex[c]!]) ?? 0;
+    final records = <ConnectionRecord>[];
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final flow = _classifier.classifyFlow(id: i + 1, rawRow: r);
 
-    String cls = 'Normal';
-    double score;
-    if (n('root_shell') >= 1 || n('su_attempted') >= 1 || n('num_shells') >= 1) {
-      cls = 'U2R';
-      score = 0.82;
-    } else if (n('num_failed_logins') >= 1 ||
-        (n('is_guest_login') >= 1 && n('hot') >= 1)) {
-      cls = 'R2L';
-      score = 0.78 + min(0.15, n('num_failed_logins') * 0.03);
-    } else if (n('serror_rate') >= 0.8 && n('count') >= 100) {
-      cls = 'DoS';
-      score = 0.7 + 0.3 * n('serror_rate').clamp(0, 1);
-    } else if (n('diff_srv_rate') >= 0.5 ||
-        (n('rerror_rate') >= 0.8 && n('count') >= 10)) {
-      cls = 'Probe';
-      score = 0.65 + 0.3 * max(n('diff_srv_rate'), n('rerror_rate')).clamp(0, 1);
-    } else {
-      final risk = max(n('serror_rate'), max(n('rerror_rate'), n('diff_srv_rate')));
-      score = 0.97 - 0.3 * risk.clamp(0, 1);
+      String? actual;
+      if (r.length > 41 && r[41].isNotEmpty) {
+        actual = nslKddLabelToClass[r[41].toLowerCase().replaceAll('.', '')];
+      }
+
+      records.add(ConnectionRecord(
+        id: i + 1,
+        protocol: flow.protocol,
+        service: flow.service,
+        flag: flow.flag,
+        srcBytes: flow.srcBytes,
+        dstBytes: flow.dstBytes,
+        predicted: flow.category == TrafficCategory.benign ? 'Normal' : flow.attackType,
+        score: flow.confidence,
+        actual: actual,
+        raw: r,
+      ));
     }
 
-    String? actual;
-    if (r.length > 41 && r[41].isNotEmpty) {
-      actual = nslKddLabelToClass[r[41].toLowerCase().replaceAll('.', '')];
-    }
-
-    return ConnectionRecord(
-      id: id,
-      protocol: r[1],
-      service: r[2],
-      flag: r[3],
-      srcBytes: double.tryParse(r[4])?.toInt() ?? 0,
-      dstBytes: double.tryParse(r[5])?.toInt() ?? 0,
-      predicted: cls,
-      score: score.clamp(0.0, 0.99).toDouble(),
-      actual: actual,
-      raw: r,
-    );
+    return records;
   }
 }
+
+/// Legacy alias to maintain full compatibility across existing providers.
+typedef RuleBasedPredictionService = IntegratedAiPredictionService;

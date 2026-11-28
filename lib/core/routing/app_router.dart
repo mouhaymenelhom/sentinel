@@ -12,6 +12,7 @@ import 'package:sentinel/views/settings/settings_view.dart';
 import 'package:sentinel/views/shell/app_shell.dart';
 import 'package:sentinel/views/sms/sms_view.dart';
 import 'package:sentinel/views/threat_explorer/threat_explorer_view.dart';
+import 'package:sentinel/views/threat_map/threat_map_view.dart';
 import 'package:sentinel/views/users/users_view.dart';
 import 'package:sentinel/views/voice/voice_view.dart';
 
@@ -35,6 +36,7 @@ final appRouter = GoRouter(
         ),
         _route('/network-analysis', const NetworkAnalysisView()),
         _route('/threat-explorer', const ThreatExplorerView()),
+        _route('/map', const ThreatMapView()),
         _route('/history', const HistoryView()),
         _route('/model-performance', const ModelPerformanceView()),
         _route('/communications', const CommunicationsCenterView()),

@@ -9,7 +9,7 @@ import 'package:sentinel/services/csv_service.dart';
 import 'package:sentinel/services/prediction_service.dart';
 import 'package:sentinel/services/sample_data_service.dart';
 
-/// Swap this provider's implementation to call a FastAPI backend.
+/// Primary classifier provider for Sentinel intelligence.
 final predictionServiceProvider =
     Provider<PredictionService>((_) => RuleBasedPredictionService());
 

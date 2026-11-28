@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:sentinel/controllers/integrations_controller.dart';
-import 'package:sentinel/controllers/settings_controller.dart';
 import 'package:sentinel/core/theme/app_colors.dart';
-import 'package:sentinel/core/theme/app_text.dart';
 import 'package:sentinel/views/widgets/adaptive_grid.dart';
 import 'package:sentinel/views/widgets/page_scaffold.dart';
 import 'package:sentinel/views/widgets/scroll_table.dart';
@@ -16,14 +14,15 @@ class IntegrationsView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final api = ref.watch(apiUrlProvider);
     final items = ref.watch(integrationsProvider);
     final controller = ref.read(integrationsProvider.notifier);
     return PageScaffold(
-      title: 'Integrations',
-      subtitle: 'Connect SENTINEL to the services around it.',
+      title: 'Integrations & Services',
+      subtitle: 'Manage Sentinel subsystems, AI services, and Firebase cloud integrations.',
       children: [
-        const NoticeBar('Connect toggles are a UI simulation - no external call is made yet.'),
+        const NoticeBar(
+          'Sentinel Architecture: All communications and triage run through the built-in AI Service and Flutter predefined functions. Firebase is the sole cloud backend platform.',
+        ),
         AdaptiveGrid(
           gap: 16,
           columnsFor: (w) => w >= 1000 ? 3 : (w >= 640 ? 2 : 1),
@@ -47,16 +46,12 @@ class IntegrationsView extends ConsumerWidget {
                       Expanded(
                           child: Text(i.name,
                               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
-                      StatusBadge(i.connected ? 'Connected' : 'Not connected',
+                      StatusBadge(i.connected ? 'Active' : 'Disabled',
                           color: i.connected ? AppColors.success : AppColors.textMuted),
                     ]),
                     const SizedBox(height: 12),
                     Text(i.description,
                         style: const TextStyle(fontSize: 12.5, height: 1.4, color: AppColors.textSecondary)),
-                    if (i.showsApiUrl) ...[
-                      const SizedBox(height: 8),
-                      Text(api, style: mono(size: 11, color: AppColors.cyan)),
-                    ],
                     const SizedBox(height: 14),
                     i.connected
                         ? OutlinedButton(

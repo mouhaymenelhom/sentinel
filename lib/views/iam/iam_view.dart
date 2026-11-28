@@ -83,7 +83,7 @@ class IamView extends ConsumerWidget {
       subtitle: 'Who can see what. Switch role from the profile menu to test it.',
       children: [
         const NoticeBar(
-            'Role checks here are a visual simulation. Real enforcement must happen in the backend (token + role on every API call).'),
+            'Role checks here are a visual simulation. Real enforcement is managed via Firebase Security Rules and user claims.'),
         LayoutBuilder(builder: (context, c) {
           if (c.maxWidth < 900) {
             return Column(children: [policies, const SizedBox(height: 16), matrix]);

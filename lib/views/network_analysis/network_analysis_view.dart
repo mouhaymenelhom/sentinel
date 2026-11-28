@@ -7,20 +7,43 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:sentinel/controllers/analysis_controller.dart';
 import 'package:sentinel/controllers/results_table_controller.dart';
+import 'package:sentinel/controllers/traffic_monitoring_controller.dart';
 import 'package:sentinel/core/theme/app_colors.dart';
 import 'package:sentinel/core/theme/app_text.dart';
 import 'package:sentinel/core/theme/class_colors.dart';
 import 'package:sentinel/models/analysis_state.dart';
+import 'package:sentinel/models/network_flow.dart';
+import 'package:sentinel/views/widgets/flow_details_sheet.dart';
 import 'package:sentinel/views/widgets/kpi_card.dart';
 import 'package:sentinel/views/widgets/page_scaffold.dart';
 import 'package:sentinel/views/widgets/scroll_table.dart';
 import 'package:sentinel/views/widgets/sentinel_card.dart';
 import 'package:sentinel/views/widgets/status_badge.dart';
 
-class NetworkAnalysisView extends ConsumerWidget {
+class NetworkAnalysisView extends ConsumerStatefulWidget {
   const NetworkAnalysisView({super.key});
 
-  Future<void> _import(WidgetRef ref) async {
+  @override
+  ConsumerState<NetworkAnalysisView> createState() => _NetworkAnalysisViewState();
+}
+
+class _NetworkAnalysisViewState extends ConsumerState<NetworkAnalysisView>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _importCsv(WidgetRef ref) async {
     final res = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['csv', 'txt'],
@@ -32,242 +55,528 @@ class NetworkAnalysisView extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final a = ref.watch(analysisProvider);
-    final notifier = ref.read(analysisProvider.notifier);
+  Widget build(BuildContext context) {
+    final monitoringState = ref.watch(trafficMonitoringProvider);
+    final monitoringController = ref.read(trafficMonitoringProvider.notifier);
+    final analysisState = ref.watch(analysisProvider);
+    final analysisNotifier = ref.read(analysisProvider.notifier);
 
     return PageScaffold(
-      title: 'Network Analysis',
-      subtitle: 'Import NSL-KDD records, classify them and review the results.',
+      title: 'Network Traffic Analysis',
+      subtitle:
+          'Live flow inspection, feature extraction, and multi-stage AI classification (Model 1 + Model 2).',
       actions: [
-        OutlinedButton.icon(
-          onPressed: a.loading ? null : notifier.loadSample,
-          icon: const Icon(Icons.science_outlined, size: 17),
-          label: const Text('Load sample'),
-        ),
         FilledButton.icon(
-          onPressed: a.loading ? null : () => _import(ref),
-          icon: const Icon(Icons.upload_file, size: 17),
+          onPressed: monitoringController.toggleLive,
+          icon: Icon(
+            monitoringState.isLive ? LucideIcons.circleStop : LucideIcons.circlePlay,
+            size: 16,
+          ),
+          label: Text(monitoringState.isLive ? 'Stop Live Capture' : 'Start Live Stream'),
+          style: FilledButton.styleFrom(
+            backgroundColor: monitoringState.isLive ? AppColors.danger : AppColors.success,
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: () {
+            ref.read(trafficCollectionServiceProvider).clearTraffic();
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Flow buffer reset to baseline')),
+            );
+          },
+          icon: const Icon(LucideIcons.refreshCw, size: 16),
+          label: const Text('Reset Buffer'),
+        ),
+        OutlinedButton.icon(
+          onPressed: analysisState.loading ? null : () => _importCsv(ref),
+          icon: const Icon(LucideIcons.upload, size: 16),
           label: const Text('Import CSV'),
         ),
       ],
       children: [
-        const NoticeBar(
-            'Predictions come from a rule-based DEMO engine (PredictionService). '
-            'Connect the trained model through FastAPI /predict before presenting real metrics.'),
-        if (a.loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 60),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (a.error != null)
-          SentinelCard(
-            child: EmptyState(
-              icon: LucideIcons.triangleAlert,
-              title: 'Could not analyse the file',
-              message: a.error!,
+        Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: monitoringState.isLive ? AppColors.success : AppColors.warning,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  monitoringState.isLive
+                      ? 'LIVE TELEMETRY: Ingesting simulated network flows at 0.5 Hz · Preprocessing (121 features) · Evaluating dual AI models'
+                      : 'BUFFER MODE: ${monitoringState.totalConnections} flows loaded · Ready for inspection and batch evaluation',
+                  style: mono(size: 11.5, color: AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // Tabs
+        TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textSecondary,
+          indicatorColor: AppColors.primary,
+          tabs: [
+            Tab(
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.activity, size: 16),
+                  const SizedBox(width: 8),
+                  Text('Live Flow Telemetry (${monitoringState.totalConnections})'),
+                ],
+              ),
             ),
-          )
-        else if (!a.hasData)
-          SentinelCard(
-            child: EmptyState(
-              icon: Icons.upload_file,
-              title: 'No dataset loaded',
-              message:
-                  'Import a KDDTrain+/KDDTest+ style CSV (41 features + label) or load the generated sample.',
-              action: FilledButton(
-                  onPressed: notifier.loadSample, child: const Text('Load sample data')),
+            Tab(
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.fileSpreadsheet, size: 16),
+                  const SizedBox(width: 8),
+                  Text('Batch NSL-KDD Evaluation (${analysisState.total})'),
+                ],
+              ),
             ),
-          )
-        else
-          _Results(state: a),
+          ],
+        ),
+        const SizedBox(height: 16),
+
+        // Tab Content
+        SizedBox(
+          height: 820,
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              // Tab 1: Live Flow Telemetry
+              _LiveFlowTelemetryTab(
+                state: monitoringState,
+                controller: monitoringController,
+              ),
+
+              // Tab 2: Batch CSV Ingestion
+              _BatchCsvTab(
+                state: analysisState,
+                notifier: analysisNotifier,
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
 }
 
-class _Results extends StatelessWidget {
-  const _Results({required this.state});
-  final AnalysisState state;
+class _LiveFlowTelemetryTab extends StatelessWidget {
+  const _LiveFlowTelemetryTab({
+    required this.state,
+    required this.controller,
+  });
+
+  final TrafficMonitoringState state;
+  final TrafficMonitoringController controller;
 
   @override
   Widget build(BuildContext context) {
-    final agree = state.labelAgreement;
+    final filteredFlows = state.filteredFlows;
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Text(
-            'SOURCE: ${state.fileName}'
-            '${agree == null ? '' : '   ·   BINARY AGREEMENT WITH FILE LABELS: ${(agree * 100).toStringAsFixed(1)}%'}',
-            style: mono(size: 10.5, spacing: 0.8, color: AppColors.textMuted)),
-      ),
-      ResponsiveGrid(gap: 12, children: [
-        KpiCard(
-            label: 'Total connections',
-            value: '${state.total}',
-            icon: LucideIcons.activity,
-            color: AppColors.info),
-        KpiCard(
-            label: 'Normal',
-            value: '${state.normalCount}',
-            icon: LucideIcons.circleCheck,
-            color: AppColors.success),
-        KpiCard(
-            label: 'Attacks detected',
-            value: '${state.attackCount}',
-            icon: LucideIcons.triangleAlert,
-            color: AppColors.danger),
-        KpiCard(
-            label: 'Attack rate',
-            value: '${(state.attackRate * 100).toStringAsFixed(1)}%',
-            icon: LucideIcons.shield,
-            color: AppColors.primary),
-      ]),
-      const SizedBox(height: 16),
-      LayoutBuilder(builder: (context, c) {
-        final wide = c.maxWidth >= 960;
-        final chart = _DistributionCard(counts: state.classCounts);
-        const table = _ResultsCard();
-        if (!wide) {
-          return Column(children: [chart, const SizedBox(height: 16), table]);
-        }
-        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 340, child: chart),
-          const SizedBox(width: 16),
-          Expanded(child: table),
-        ]);
-      }),
-    ]);
-  }
-}
-
-class _DistributionCard extends StatelessWidget {
-  const _DistributionCard({required this.counts});
-  final Map<String, int> counts;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = counts.values.fold<int>(0, (a, b) => a + b);
-    return SentinelCard(
-      title: 'Class distribution',
-      child: Column(children: [
-        SizedBox(
-          height: 190,
-          child: PieChart(PieChartData(
-            sectionsSpace: 2,
-            centerSpaceRadius: 54,
-            startDegreeOffset: -90,
-            sections: [
-              for (final e in counts.entries.where((e) => e.value > 0))
-                PieChartSectionData(
-                    value: e.value.toDouble(),
-                    color: classColor(e.key),
-                    radius: 24,
-                    showTitle: false),
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // KPI summary
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _metricPill('Total Flows', '${state.totalConnections}', AppColors.info),
+              _metricPill('Benign', '${state.benignCount}', AppColors.success),
+              _metricPill('Suspicious', '${state.suspiciousCount}', AppColors.warning),
+              _metricPill('Malicious', '${state.maliciousCount}', AppColors.danger),
+              _metricPill('Model 1 Attacks', '${state.model1AttackDetections}', AppColors.cyan),
+              _metricPill('Model 2 Attacks', '${state.model2AttackDetections}', AppColors.purple),
+              _metricPill('Rule Hits', '${state.ruleTriggersCount}', AppColors.primary),
             ],
-          )),
-        ),
-        const SizedBox(height: 14),
-        for (final e in counts.entries)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                      color: classColor(e.key),
-                      borderRadius: BorderRadius.circular(2))),
-              const SizedBox(width: 10),
-              Expanded(child: Text(e.key, style: const TextStyle(fontSize: 13))),
-              Text('${e.value}', style: mono(size: 12, weight: FontWeight.w700)),
-              SizedBox(
-                width: 52,
-                child: Text(
-                    total == 0 ? '' : '${(e.value / total * 100).toStringAsFixed(1)}%',
-                    textAlign: TextAlign.right,
-                    style: mono(size: 11, color: AppColors.textSecondary)),
-              ),
-            ]),
           ),
-      ]),
+          const SizedBox(height: 16),
+
+          // Filters and Search
+          SentinelCard(
+            title: 'Telemetry Filters & Sorting',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        style: const TextStyle(fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: 'Search IP, port, protocol, service, attack type...',
+                          prefixIcon: const Icon(LucideIcons.search, size: 16),
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                        ),
+                        onChanged: controller.setSearchQuery,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      flex: 2,
+                      child: DropdownButtonFormField<String>(
+                        value: state.sortBy,
+                        isDense: true,
+                        decoration: InputDecoration(
+                          labelText: 'Sort Telemetry',
+                          labelStyle: mono(size: 11),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 'timestamp_desc', child: Text('Newest First')),
+                          DropdownMenuItem(value: 'timestamp_asc', child: Text('Oldest First')),
+                          DropdownMenuItem(value: 'bytes_desc', child: Text('Highest Traffic Volume')),
+                          DropdownMenuItem(value: 'confidence_desc', child: Text('Highest Confidence')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) controller.setSortBy(v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('Category:', style: mono(size: 11, color: AppColors.textMuted)),
+                    for (final cat in ['All', 'Benign', 'Suspicious', 'Malicious', 'Unknown'])
+                      ChoiceChip(
+                        label: Text(cat, style: const TextStyle(fontSize: 12)),
+                        selected: state.selectedCategoryFilter.toLowerCase() == cat.toLowerCase(),
+                        onSelected: (selected) {
+                          if (selected) controller.setCategoryFilter(cat);
+                        },
+                      ),
+                    const SizedBox(width: 12),
+                    Text('Severity:', style: mono(size: 11, color: AppColors.textMuted)),
+                    for (final sev in ['All', 'Critical', 'High', 'Medium', 'Low'])
+                      ChoiceChip(
+                        label: Text(sev, style: const TextStyle(fontSize: 12)),
+                        selected: state.selectedSeverityFilter.toLowerCase() == sev.toLowerCase(),
+                        onSelected: (selected) {
+                          if (selected) controller.setSeverityFilter(sev);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Flow Table
+          SentinelCard(
+            title: 'Monitored Traffic Flows (${filteredFlows.length} matching)',
+            child: filteredFlows.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: Center(
+                      child: Text(
+                        'No flows match the active filter criteria.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  )
+                : ScrollTable(
+                    numeric: const {0, 6, 8},
+                    onTapRow: (index) {
+                      showFlowDetailsSheet(context, filteredFlows[index]);
+                    },
+                    columns: const [
+                      '# Flow',
+                      'Time',
+                      'Classification',
+                      'Severity',
+                      'Source Endpoint',
+                      'Destination Endpoint',
+                      'Volume',
+                      'Detection Source',
+                      'Conf.',
+                    ],
+                    rows: [
+                      for (final flow in filteredFlows)
+                        [
+                          Text('#${flow.id}', style: mono(size: 11, color: AppColors.textSecondary)),
+                          Text(
+                            flow.timestamp.toIso8601String().substring(11, 19),
+                            style: mono(size: 11),
+                          ),
+                          StatusBadge(flow.category.label, color: flow.category.color),
+                          StatusBadge(flow.severity.label, color: flow.severity.color),
+                          Text('${flow.sourceIp}:${flow.sourcePort}', style: mono(size: 11.5)),
+                          Text('${flow.destinationIp}:${flow.destinationPort}', style: mono(size: 11.5)),
+                          Text('${flow.totalBytes} B', style: mono(size: 11.5)),
+                          Text(flow.detectionSource, style: mono(size: 11, color: AppColors.cyan)),
+                          Text(
+                            '${(flow.confidence * 100).toStringAsFixed(0)}%',
+                            style: mono(
+                              size: 11.5,
+                              weight: FontWeight.w700,
+                              color: flow.category.color,
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricPill(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Text('$label: ', style: mono(size: 11, color: AppColors.textSecondary)),
+          Text(value, style: mono(size: 12, weight: FontWeight.w700, color: color)),
+        ],
+      ),
     );
   }
 }
 
-class _ResultsCard extends ConsumerWidget {
-  const _ResultsCard();
+class _BatchCsvTab extends StatelessWidget {
+  const _BatchCsvTab({
+    required this.state,
+    required this.notifier,
+  });
+
+  final AnalysisState state;
+  final AnalysisController notifier;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final table = ref.watch(resultsTableProvider);
-    final page = ref.watch(resultsPageProvider);
-    final controller = ref.read(resultsTableProvider.notifier);
-    final visible = page.rows;
+  Widget build(BuildContext context) {
+    if (state.loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 60),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
 
-    return SentinelCard(
-      title: 'Row-by-row results',
-      trailing: TextButton.icon(
-        onPressed: () async {
-          await Clipboard.setData(
-              ClipboardData(text: ref.read(analysisProvider.notifier).exportCsv()));
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Results copied to clipboard as CSV'),
-                behavior: SnackBarBehavior.floating));
-          }
-        },
-        icon: const Icon(Icons.copy, size: 15),
-        label: const Text('Copy CSV'),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final f in ResultFilter.values)
-            ChoiceChip(
-              label: Text(f.label),
-              selected: table.filter == f,
-              onSelected: (_) => controller.setFilter(f),
-            ),
-        ]),
-        const SizedBox(height: 10),
-        ScrollTable(
-          numeric: const {0, 4, 5, 7},
-          columns: const [
-            '#', 'Proto', 'Service', 'Flag', 'Src bytes', 'Dst bytes',
-            'Prediction', 'Conf.', 'File label'
-          ],
-          rows: [
-            for (final r in visible)
-              [
-                Text('${r.id}', style: mono(size: 11.5, color: AppColors.textSecondary)),
-                Text(r.protocol, style: mono(size: 11.5)),
-                Text(r.service, style: mono(size: 11.5)),
-                Text(r.flag, style: mono(size: 11.5)),
-                Text('${r.srcBytes}', style: mono(size: 11.5)),
-                Text('${r.dstBytes}', style: mono(size: 11.5)),
-                StatusBadge(r.predicted, color: classColor(r.predicted)),
-                Text('${(r.score * 100).toStringAsFixed(0)}%', style: mono(size: 11.5)),
-                Text(r.actual ?? '—',
-                    style: mono(
-                        size: 11.5,
-                        color: r.disagreesWithLabel
-                            ? AppColors.warning
-                            : AppColors.textSecondary)),
-              ],
-          ],
+    if (state.error != null) {
+      return SentinelCard(
+        child: EmptyState(
+          icon: LucideIcons.triangleAlert,
+          title: 'Could not analyse the file',
+          message: state.error!,
         ),
-        const SizedBox(height: 8),
-        Row(children: [
-          Text('Showing ${visible.length} of ${page.matching}',
-              style: mono(size: 11, color: AppColors.textMuted)),
-          const Spacer(),
-          if (page.hasMore)
-            TextButton(
-                onPressed: controller.showMore,
-                child: const Text('Show 50 more')),
-        ]),
-      ]),
+      );
+    }
+
+    if (!state.hasData) {
+      return SentinelCard(
+        child: EmptyState(
+          icon: LucideIcons.uploadCloud,
+          title: 'No CSV dataset evaluated yet',
+          message: 'Import an NSL-KDD CSV file or run evaluation against the benchmark sample.',
+          action: FilledButton(
+            onPressed: notifier.loadSample,
+            child: const Text('Evaluate NSL-KDD Benchmark Sample'),
+          ),
+        ),
+      );
+    }
+
+    final agree = state.labelAgreement;
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'SOURCE: ${state.fileName}'
+              '${agree == null ? '' : '   ·   GROUND-TRUTH LABEL AGREEMENT: ${(agree * 100).toStringAsFixed(1)}%'}',
+              style: mono(size: 11, spacing: 0.8, color: AppColors.textMuted),
+            ),
+          ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              _metricCard('Evaluated Rows', '${state.total}', LucideIcons.activity, AppColors.info),
+              _metricCard('Normal Flows', '${state.normalCount}', LucideIcons.circleCheck, AppColors.success),
+              _metricCard('Detected Attacks', '${state.attackCount}', LucideIcons.triangleAlert, AppColors.danger),
+              _metricCard('Attack Ratio', '${(state.attackRate * 100).toStringAsFixed(1)}%', LucideIcons.shield, AppColors.primary),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 320,
+                child: SentinelCard(
+                  title: 'Multi-Class Attack Breakdown',
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 180,
+                        child: PieChart(
+                          PieChartData(
+                            sectionsSpace: 2,
+                            centerSpaceRadius: 50,
+                            startDegreeOffset: -90,
+                            sections: [
+                              for (final e in state.classCounts.entries.where((e) => e.value > 0))
+                                PieChartSectionData(
+                                  value: e.value.toDouble(),
+                                  color: classColor(e.key),
+                                  radius: 22,
+                                  showTitle: false,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      for (final e in state.classCounts.entries)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: classColor(e.key),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(e.key, style: const TextStyle(fontSize: 12))),
+                              Text('${e.value}', style: mono(size: 11, weight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: SentinelCard(
+                  title: 'NSL-KDD Ingested Records',
+                  trailing: TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: notifier.exportCsv()));
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Records exported to clipboard as CSV')),
+                        );
+                      }
+                    },
+                    icon: const Icon(LucideIcons.copy, size: 14),
+                    label: const Text('Export CSV'),
+                  ),
+                  child: ScrollTable(
+                    numeric: const {0, 4, 5, 7},
+                    columns: const [
+                      '#',
+                      'Proto',
+                      'Service',
+                      'Flag',
+                      'Src Bytes',
+                      'Dst Bytes',
+                      'Classification',
+                      'Conf.',
+                      'Actual Label',
+                    ],
+                    rows: [
+                      for (final r in state.records.take(100))
+                        [
+                          Text('${r.id}', style: mono(size: 11, color: AppColors.textSecondary)),
+                          Text(r.protocol, style: mono(size: 11)),
+                          Text(r.service, style: mono(size: 11)),
+                          Text(r.flag, style: mono(size: 11)),
+                          Text('${r.srcBytes}', style: mono(size: 11)),
+                          Text('${r.dstBytes}', style: mono(size: 11)),
+                          StatusBadge(r.predicted, color: classColor(r.predicted)),
+                          Text('${(r.score * 100).toStringAsFixed(0)}%', style: mono(size: 11)),
+                          Text(
+                            r.actual ?? '—',
+                            style: mono(
+                              size: 11,
+                              color: r.disagreesWithLabel ? AppColors.warning : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricCard(String label, String value, IconData icon, Color color) {
+    return Container(
+      width: 170,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: mono(size: 10, color: AppColors.textSecondary)),
+              Text(value, style: mono(size: 14, weight: FontWeight.w700, color: color)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

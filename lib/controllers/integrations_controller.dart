@@ -4,57 +4,52 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentinel/core/theme/app_colors.dart';
 import 'package:sentinel/models/integration.dart';
 
-/// Connect / disconnect state of external services.
+/// Connect / disconnect state of services.
 /// Auto-disposed: not persisted.
 class IntegrationsController extends AutoDisposeNotifier<List<Integration>> {
   @override
   List<Integration> build() => const [
         Integration(
-            id: 'fastapi',
-            name: 'FastAPI backend',
-            description: 'Prediction + validation endpoints serving the trained model.',
-            icon: Icons.api,
-            color: AppColors.success,
-            showsApiUrl: true),
+            id: 'firebase',
+            name: 'Firebase Cloud Platform',
+            description: 'Authentication, Firestore realtime database, and Firebase Cloud Functions.',
+            icon: Icons.local_fire_department_outlined,
+            color: AppColors.warning,
+            connected: true),
+        Integration(
+            id: 'ai_service',
+            name: 'Sentinel AI Service',
+            description: 'Automated threat triage, contextual multi-language alert generation, and voice synthesis.',
+            icon: Icons.smart_toy_outlined,
+            color: AppColors.cyan,
+            connected: true),
         Integration(
             id: 'sms',
-            name: 'Local SMS Gateway (Free)',
-            description: 'Built-in zero-cost SMS dispatcher & device intent for +216 numbers.',
+            name: 'Native SMS Dispatcher',
+            description: 'Predefined Flutter platform intent for zero-cost SMS dispatch to Tunisian (+216) numbers.',
             icon: Icons.sms_outlined,
             color: AppColors.primary,
             connected: true),
         Integration(
             id: 'voice',
-            name: 'Sentinel AI Voice Agent (Free)',
-            description: 'Free built-in speech engine in French & Tunisian Arabic.',
-            icon: Icons.record_voice_over_outlined,
-            color: AppColors.cyan,
-            connected: true),
-        Integration(
-            id: 'sip',
-            name: 'Native Device Dialer (Free)',
-            description: 'Zero-cost emergency dialing for +216 contacts without paid SIP trunks.',
-            icon: Icons.settings_phone_outlined,
-            color: AppColors.info,
+            name: 'Native Telephony & Dialer',
+            description: 'Predefined Flutter telephony intent & in-app interactive incident voice briefing.',
+            icon: Icons.phone_in_talk_outlined,
+            color: AppColors.success,
             connected: true),
         Integration(
             id: 'siem',
-            name: 'SIEM (Splunk / Elastic)',
-            description: 'Forward detections as events.',
+            name: 'SIEM Forwarder',
+            description: 'Forward classified threat telemetry directly to enterprise SIEM sinks.',
             icon: Icons.storage_outlined,
             color: AppColors.purple),
         Integration(
-            id: 'chat',
-            name: 'Slack / Teams',
-            description: 'Post incidents to a SOC channel.',
-            icon: Icons.forum_outlined,
-            color: AppColors.warning),
-        Integration(
-            id: 'email',
-            name: 'Email (SMTP)',
-            description: 'Daily digests and PDF reports.',
-            icon: Icons.mail_outline,
-            color: AppColors.textSecondary),
+            id: 'fcm',
+            name: 'Firebase Cloud Messaging',
+            description: 'Instant SOC on-call mobile push notifications via Firebase.',
+            icon: Icons.notifications_active_outlined,
+            color: AppColors.info,
+            connected: true),
       ];
 
   void setConnected(String id, bool connected) => state = [

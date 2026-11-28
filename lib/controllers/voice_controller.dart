@@ -2,15 +2,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:sentinel/core/theme/app_colors.dart';
 import 'package:sentinel/models/voice.dart';
+import 'package:sentinel/services/ai_service.dart';
 
-/// State + actions of the Voice & Calls screen (Free built-in speech engine & native dialer).
+/// State + actions of the Voice & Calls screen powered by
+/// Sentinel AI Service and Flutter predefined functions.
 /// Auto-disposed: data is page-scoped and not persisted.
 class VoiceController extends AutoDisposeNotifier<VoiceState> {
   @override
   VoiceState build() => const VoiceState(
         autoCall: true,
         retries: 2,
-        agentStatus: 'Ready · Free Engine',
+        agentStatus: 'Ready · Sentinel AI Voice',
         selectedLanguage: 'fr',
         chain: [
           EscalationContact('SOC Supervisor Tunis', 'Level 1 · Incident Lead', '+216 20 000 002'),
@@ -69,20 +71,40 @@ class VoiceController extends AutoDisposeNotifier<VoiceState> {
     state = state.copyWith(chain: next);
   }
 
-  void placeTestCall() => state = state.copyWith(calls: [
-        CallLogEntry(
-          'now',
-          state.chain.isNotEmpty ? state.chain.first.name : 'SOC Lead',
-          'Test call (Free Built-in Voice Engine)',
-          'Completed',
-          AppColors.success,
-          duration: '00:45',
-          language: state.selectedLanguage == 'ar_tn'
-              ? 'Tunisian Arabic'
-              : (state.selectedLanguage == 'ar' ? 'العربية' : 'Français'),
-        ),
-        ...state.calls,
-      ]);
+  /// Toggles in-app AI voice briefing playback
+  void toggleBriefingPlayback() {
+    state = state.copyWith(isBriefingPlaying: !state.isBriefingPlaying);
+  }
+
+  /// Places a test call dispatched via Sentinel AI Service & Flutter predefined functions.
+  void placeTestCall() {
+    final aiService = ref.read(aiServiceProvider);
+    final target = state.chain.isNotEmpty ? state.chain.first : const EscalationContact('SOC Lead', 'Lead', '+216 20 000 002');
+    
+    // Invoke Flutter predefined telephony intent & haptics asynchronously
+    aiService.initiateVoiceCallViaFlutterPredefined(
+      to: target.phone,
+      spokenScript: state.spokenIncidentExplanation,
+      language: state.selectedLanguage,
+    );
+
+    state = state.copyWith(calls: [
+      CallLogEntry(
+        'now',
+        target.name,
+        'Test call (Sentinel AI Service & Flutter Dialer)',
+        'Completed',
+        AppColors.success,
+        duration: '00:45',
+        language: state.selectedLanguage == 'ar_tn'
+            ? 'Tunisian Arabic'
+            : (state.selectedLanguage == 'ar'
+                ? 'العربية'
+                : (state.selectedLanguage == 'en' ? 'English' : 'Français')),
+      ),
+      ...state.calls,
+    ]);
+  }
 }
 
 final voiceProvider = NotifierProvider.autoDispose<VoiceController, VoiceState>(

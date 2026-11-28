@@ -6,7 +6,6 @@ class SettingsController extends Notifier<AppSettings> {
   @override
   AppSettings build() => const AppSettings();
 
-  void setApiUrl(String url) => state = state.copyWith(apiUrl: url.trim());
   void setConfidenceThreshold(double v) =>
       state = state.copyWith(confidenceThreshold: v);
   void setDailyDigest(bool v) => state = state.copyWith(dailyDigest: v);
@@ -15,9 +14,6 @@ class SettingsController extends Notifier<AppSettings> {
 
 final settingsProvider =
     NotifierProvider<SettingsController, AppSettings>(SettingsController.new);
-
-final apiUrlProvider =
-    Provider<String>((ref) => ref.watch(settingsProvider.select((s) => s.apiUrl)));
 
 /// Minimum confidence for a prediction to show in the Threat Explorer.
 final thresholdProvider = Provider<double>(

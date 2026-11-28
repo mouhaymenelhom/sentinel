@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:sentinel/controllers/sms_controller.dart';
 import 'package:sentinel/core/theme/app_colors.dart';
 import 'package:sentinel/core/theme/app_text.dart';
 import 'package:sentinel/models/sms.dart';
+import 'package:sentinel/services/native_sms_service.dart';
 import 'package:sentinel/views/widgets/page_scaffold.dart';
 import 'package:sentinel/views/widgets/scroll_table.dart';
 import 'package:sentinel/views/widgets/sentinel_card.dart';
@@ -38,18 +40,18 @@ class _SmsViewState extends ConsumerState<SmsView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add recipient'),
+        title: const Text('Ajouter un destinataire'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(hintText: 'Name')),
+          TextField(controller: name, decoration: const InputDecoration(hintText: 'Nom & Prénom')),
           const SizedBox(height: 10),
           TextField(
               controller: phone,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(hintText: 'Phone (+216 …)')),
+              decoration: const InputDecoration(hintText: 'Numéro (+216 …)')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ajouter')),
         ],
       ),
     );
@@ -60,10 +62,30 @@ class _SmsViewState extends ConsumerState<SmsView> {
     phone.dispose();
   }
 
-  void _sendTest() {
+  Future<void> _sendTest() async {
+    final sms = ref.read(smsProvider);
+    final smsService = ref.read(nativeSmsServiceProvider);
+
+    // Record in local controller log
     ref.read(smsProvider.notifier).sendTest();
+
+    // Dispatch via device native SMS application
+    final target = sms.recipients.isNotEmpty ? sms.recipients.first.phone : '+216 20 000 001';
+    final result = await smsService.dispatchSms(recipient: target, body: sms.preview);
+
+    if (mounted && result.feedbackMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(result.feedbackMessage!),
+        behavior: SnackBarBehavior.floating,
+      ));
+    }
+  }
+
+  void _generateAiAlert() {
+    ref.read(smsProvider.notifier).generateAiAlertTemplate();
+    _template.text = ref.read(smsProvider).template;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Test SMS dispatched via Sentinel Free Gateway (Zero cost).'),
+        content: Text('Message pré-rempli généré selon les règles de sécurité.'),
         behavior: SnackBarBehavior.floating));
   }
 
@@ -71,15 +93,16 @@ class _SmsViewState extends ConsumerState<SmsView> {
   Widget build(BuildContext context) {
     final sms = ref.watch(smsProvider);
     final controller = ref.read(smsProvider.notifier);
+    final smsService = ref.read(nativeSmsServiceProvider);
 
     final rules = SentinelCard(
-      title: 'Alert rules',
+      title: 'Règles d\'alerte SMS',
       child: Column(children: [
         for (final l in smsSeverities)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            title: Text('Send SMS for $l alerts'),
+            title: Text('Envoyer SMS pour alertes $l'),
             value: sms.rules[l]!,
             onChanged: (v) => controller.setRule(l, v),
           ),
@@ -87,7 +110,7 @@ class _SmsViewState extends ConsumerState<SmsView> {
     );
 
     final template = SentinelCard(
-      title: 'Message template',
+      title: 'Modèle de message prédéfini',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -127,8 +150,18 @@ class _SmsViewState extends ConsumerState<SmsView> {
           onChanged: controller.setTemplate,
         ),
         const SizedBox(height: 10),
-        Text('Variables: {severity} {class} {host} {confidence} {id}',
-            style: mono(size: 10.5, color: AppColors.textMuted)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Variables: {severity} {class} {host} {confidence} {id}',
+                style: mono(size: 10.5, color: AppColors.textMuted)),
+            OutlinedButton.icon(
+              onPressed: _generateAiAlert,
+              icon: const Icon(Icons.auto_awesome, size: 14),
+              label: const Text('Auto-Générer', style: TextStyle(fontSize: 11)),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
         Container(
           width: double.infinity,
@@ -138,21 +171,51 @@ class _SmsViewState extends ConsumerState<SmsView> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppColors.border),
           ),
-          child: Text(sms.preview, style: const TextStyle(fontSize: 13, height: 1.4)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.preview_outlined, size: 14, color: AppColors.textSecondary),
+                  const SizedBox(width: 6),
+                  Text('Aperçu du SMS (${sms.selectedLanguage}):',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(sms.preview, style: const TextStyle(fontSize: 13, height: 1.4)),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _sendTest,
-          icon: const Icon(Icons.send, size: 16),
-          label: const Text('Send test SMS (+216) (Free)'),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            FilledButton.icon(
+              onPressed: _sendTest,
+              icon: const Icon(Icons.send_to_mobile, size: 16),
+              label: const Text('Ouvrir dans l\'application SMS native (+216)'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: sms.preview));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Message copié dans le presse-papiers.'), behavior: SnackBarBehavior.floating),
+                );
+              },
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Copier'),
+            ),
+          ],
         ),
       ]),
     );
 
     final recipients = SentinelCard(
-      title: 'Recipients',
+      title: 'Destinataires d\'astreinte (+216)',
       trailing: TextButton.icon(
-          onPressed: _addRecipient, icon: const Icon(Icons.add, size: 16), label: const Text('Add')),
+          onPressed: _addRecipient, icon: const Icon(Icons.add, size: 16), label: const Text('Ajouter')),
       child: Column(children: [
         for (var i = 0; i < sms.recipients.length; i++)
           ListTile(
@@ -161,6 +224,21 @@ class _SmsViewState extends ConsumerState<SmsView> {
             title: Text(sms.recipients[i].name),
             subtitle: Text(sms.recipients[i].phone, style: mono(size: 11, color: AppColors.textSecondary)),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                tooltip: 'Envoyer SMS natif',
+                onPressed: () async {
+                  final res = await smsService.dispatchSms(
+                    recipient: sms.recipients[i].phone,
+                    body: sms.preview,
+                  );
+                  if (context.mounted && res.feedbackMessage != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(res.feedbackMessage!), behavior: SnackBarBehavior.floating),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.sms_outlined, size: 17, color: AppColors.primary),
+              ),
               DropdownButton<String>(
                 value: sms.recipients[i].minSeverity,
                 underline: const SizedBox.shrink(),
@@ -176,9 +254,9 @@ class _SmsViewState extends ConsumerState<SmsView> {
     );
 
     final log = SentinelCard(
-      title: 'Delivery log (Free Gateway)',
+      title: 'Historique d\'expédition',
       child: ScrollTable(
-        columns: const ['Time', 'To', 'Language', 'Message', 'Status'],
+        columns: const ['Heure', 'Destinataire', 'Langue', 'Message', 'Statut'],
         rows: [
           for (final e in sms.log)
             [
@@ -204,9 +282,11 @@ class _SmsViewState extends ConsumerState<SmsView> {
 
     return PageScaffold(
       title: 'SMS Notifications',
-      subtitle: 'Free built-in SMS gateway & notifications for Tunisian numbers (+216).',
+      subtitle: 'Envoi d\'alertes SMS via l\'application de messagerie native du terminal (+216).',
       children: [
-        const NoticeBar('Zero-Cost SMS: Free built-in local gateway active for Tunisian numbers (+216). No paid API keys or subscriptions required.'),
+        const NoticeBar(
+          'Messagerie Native: Les SMS sont composés directement dans l\'application de messagerie de votre appareil (schéma standard sms:). Aucune passerelle cloud payante, zéro clé API externe.',
+        ),
         LayoutBuilder(builder: (context, c) {
           if (c.maxWidth < 900) {
             return Column(children: [rules, const SizedBox(height: 16), template, const SizedBox(height: 16), recipients]);

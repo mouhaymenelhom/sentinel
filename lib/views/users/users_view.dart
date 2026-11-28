@@ -65,7 +65,7 @@ class UsersView extends ConsumerWidget {
             label: const Text('Add user')),
       ],
       children: [
-        const NoticeBar('Sample users held in memory - changes are not persisted. Wire to the backend user API next.'),
+        const NoticeBar('Sample users managed via Firebase Authentication and local state.'),
         SentinelCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ConstrainedBox(

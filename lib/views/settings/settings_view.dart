@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:sentinel/controllers/firebase_controller.dart';
 import 'package:sentinel/controllers/session_controller.dart';
 import 'package:sentinel/controllers/settings_controller.dart';
 import 'package:sentinel/core/theme/app_colors.dart';
@@ -8,36 +9,19 @@ import 'package:sentinel/core/theme/app_text.dart';
 import 'package:sentinel/models/app_settings.dart';
 import 'package:sentinel/views/widgets/page_scaffold.dart';
 import 'package:sentinel/views/widgets/sentinel_card.dart';
+import 'package:sentinel/views/widgets/status_badge.dart';
 
-class SettingsView extends ConsumerStatefulWidget {
+class SettingsView extends ConsumerWidget {
   const SettingsView({super.key});
 
   @override
-  ConsumerState<SettingsView> createState() => _SettingsViewState();
-}
-
-class _SettingsViewState extends ConsumerState<SettingsView> {
-  late final TextEditingController _url;
-
-  @override
-  void initState() {
-    super.initState();
-    _url = TextEditingController(text: ref.read(settingsProvider).apiUrl);
-  }
-
-  @override
-  void dispose() {
-    _url.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final controller = ref.read(settingsProvider.notifier);
     final threshold = settings.confidenceThreshold;
     final user = ref.watch(currentUserProvider);
     final env = ref.watch(envProvider);
+    final firebaseReady = ref.watch(firebaseReadyProvider);
 
     final account = SentinelCard(
       title: 'Account',
@@ -70,23 +54,49 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       ]),
     );
 
-    final backend = SentinelCard(
-      title: 'Backend',
+    final firebaseBackend = SentinelCard(
+      title: 'Firebase Cloud Backend',
+      trailing: firebaseReady.when(
+        data: (ready) => StatusBadge(ready ? 'Connected' : 'Offline / Standalone',
+            color: ready ? AppColors.success : AppColors.warning),
+        loading: () => const StatusBadge('Connecting...', color: AppColors.info),
+        error: (_, __) => const StatusBadge('Offline', color: AppColors.danger),
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(
-          controller: _url,
-          style: mono(size: 12.5),
-          decoration: const InputDecoration(labelText: 'FastAPI base URL'),
-          onSubmitted: controller.setApiUrl,
+        const Text(
+          'Unified Cloud Platform (Firebase Auth, Cloud Functions & Firestore)',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Sentinel uses Firebase as its sole authorized backend cloud provider for identity authentication, real-time alert synchronization, and serverless background tasks.',
+          style: TextStyle(fontSize: 12, height: 1.4, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 12),
-        FilledButton(
-          onPressed: () {
-            controller.setApiUrl(_url.text);
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('Saved for this session'), behavior: SnackBarBehavior.floating));
-          },
-          child: const Text('Save'),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text('Project: ', style: mono(size: 11, color: AppColors.textSecondary)),
+              Text('sentinel-ids-cloud', style: mono(size: 11, weight: FontWeight.w700, color: AppColors.cyan)),
+            ]),
+            const SizedBox(height: 4),
+            Row(children: [
+              Text('Region:  ', style: mono(size: 11, color: AppColors.textSecondary)),
+              Text('europe-west1', style: mono(size: 11, color: AppColors.textSecondary)),
+            ]),
+            const SizedBox(height: 4),
+            Row(children: [
+              Text('Mode:    ', style: mono(size: 11, color: AppColors.textSecondary)),
+              Text('Zero-cost serverless + Flutter Native', style: mono(size: 11, color: AppColors.success)),
+            ]),
+          ]),
         ),
       ]),
     );
@@ -117,11 +127,11 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           if (c.maxWidth < 900) {
             return Column(children: [
               account, const SizedBox(height: 16), detection, const SizedBox(height: 16),
-              backend, const SizedBox(height: 16), prefs,
+              firebaseBackend, const SizedBox(height: 16), prefs,
             ]);
           }
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Column(children: [account, const SizedBox(height: 16), backend])),
+            Expanded(child: Column(children: [account, const SizedBox(height: 16), firebaseBackend])),
             const SizedBox(width: 16),
             Expanded(child: Column(children: [detection, const SizedBox(height: 16), prefs])),
           ]);

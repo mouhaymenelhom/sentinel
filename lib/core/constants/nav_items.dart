@@ -34,6 +34,8 @@ const navSections = <NavSection>[
     NavItem('Network Analysis', '/network-analysis', LucideIcons.activity, _staff),
     NavItem('Threat Explorer', '/threat-explorer', LucideIcons.search, _all,
         badge: '#124', badgeColor: AppColors.danger),
+    NavItem('Threat Map', '/map', LucideIcons.mapPin, _all,
+        badge: 'SOC', badgeColor: AppColors.cyan),
     NavItem('Analysis History', '/history', LucideIcons.history, _all),
     NavItem('Model Performance', '/model-performance', LucideIcons.chartColumn, _staff),
   ]),
